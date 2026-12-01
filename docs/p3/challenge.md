@@ -54,6 +54,24 @@ On AWS the Elastic Beanstalk environment passes them to both containers through 
 5. Add `GET /api/profile`. It returns `{"email": ..., "role": "admin"}` or `{"email": ..., "role": "user", "device_id": "device-001"}`.
 6. Tests (pytest). Do not call Cognito in tests. Create an RSA key with `cryptography`, sign test tokens with it, and replace the JWKS client with `app.dependency_overrides`. Cover: no token, expired, wrong audience, admin sees all devices, user sees one, user asks for another device.
 
+   Test hint (the part students find hardest): make your own key pair, sign test tokens with it, and tell the app to trust that key.
+
+   ```python
+   from cryptography.hazmat.primitives.asymmetric import rsa
+   KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+   class FakeJwks:                                   # replaces jwt.PyJWKClient
+       def get_signing_key_from_jwt(self, token):
+           return type("K", (), {"key": KEY.public_key()})()
+
+   app.dependency_overrides[get_jwks_client] = FakeJwks   # your JWKS dependency
+   token = jwt.encode({"iss": ISSUER, "aud": CLIENT_ID, "token_use": "id", "sub": "u1",
+                       "exp": time.time() + 300, "custom:deviceId": "device-001"}, KEY, algorithm="RS256")
+   client.get("/api/data", headers={"Authorization": f"Bearer {token}"})
+   ```
+
+   Set `COGNITO_ISSUER` and `COGNITO_CLIENT_ID` in the environment before the app is imported. Clear overrides with `pop`, not `clear()`, so a later test keeps the fake keys.
+
 If you added the P2 endpoints (`/api/energy/*`, `/api/readings/latest`), apply the same rule: the gold files have `device_id` too.
 
 ### Frontend (`frontend/`) – about 1.5 hours
@@ -74,7 +92,7 @@ If you added the P2 endpoints (`/api/energy/*`, `/api/readings/latest`), apply t
    ```
 
 4. `useAuth()` gives `isAuthenticated`, `user?.id_token`, `signinRedirect()` and `removeUser()`. Show a **Sign in** button when not authenticated.
-5. Send `Authorization: Bearer ${auth.user.id_token}` in every `fetch`. Show a clear message for 401 and 403.
+5. Send `Authorization: Bearer ${auth.user.id_token}` in every `fetch`. Hint: give your fetch functions a `token` parameter and pass it from the component that calls `useAuth()`; add `token` to the dependency list of your `useEffect`, so the data reloads after login. Show a clear message for 401 and 403.
 6. Show the user's email and role (admin or user) from `GET /api/profile`. For a user, show the `device_id` too.
 7. Sign out: Cognito has no standard end-session endpoint. Call `removeUser()`, then go to `${COGNITO_DOMAIN}/logout?client_id=<id>&logout_uri=<encoded app URL>`. The logout URI must also be in the app client (`logout_urls`).
 
