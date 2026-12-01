@@ -12,6 +12,8 @@ The Infra walkthrough gives you a Cognito user pool with two users. Connect this
 
 ## 1. Flow
 
+![P3 architecture: login, token, JWT check, device filter](img/architecture.png)
+
 1. The browser redirects to the Cognito hosted login (authorization code + PKCE).
 2. Cognito redirects back to the app with a `code`. The OIDC library exchanges it for tokens.
 3. The frontend calls the API with `Authorization: Bearer <id_token>`.
